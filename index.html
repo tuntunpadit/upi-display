@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#e6f0eb">
 <title>UPI Display</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
 <script>
   function readPreference(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -1237,13 +1237,11 @@ function init() {
   $('unpairBtn').onclick = unpairAll;
   ['UPI', 'NAME', 'TOP1', 'TOP2', 'BOT', 'TIMEOUT'].forEach(k =>
     $('f_' + k).addEventListener('input', () => dirty.add(k)));
-
-  // Offline support + "Add to Home screen" (needs https or localhost)
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
 }
 
+if ('serviceWorker' in navigator && ['http:', 'https:'].includes(location.protocol) && isSecureContext) {
+  navigator.serviceWorker.register('sw.js').catch(error => console.warn('Offline setup failed:', error));
+}
 init();
 </script>
 </body>

@@ -1,29 +1,30 @@
-// Service worker: keeps the page working offline after the first visit.
-// Change CACHE when you update the files so phones download the new version.
-const CACHE = 'upi-display-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const scope = new URL(self.registration.scope);
+const cachePrefix = `upi-display:${scope.pathname}:`;
+const cacheName = `${cachePrefix}3`;
+const shell = new URL('index.html', scope).href;
+const assets = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png']
+  .map(path => new URL(path, scope).href);
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
-  self.skipWaiting();
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([shell, ...assets])));
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys =>
-    Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith(cachePrefix) && key !== cacheName)
+    .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
-// Network first (gets updates), cache when offline
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request)
-      .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-  );
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== scope.origin) return;
+
+  if (request.mode === 'navigate' && (url.pathname === scope.pathname || url.pathname === new URL(shell).pathname)) {
+    event.respondWith(fetch(request).catch(() => caches.open(cacheName).then(cache => cache.match(shell))));
+  } else if (assets.includes(url.href)) {
+    event.respondWith(caches.open(cacheName).then(cache => cache.match(request)).then(cached => cached || fetch(request)));
+  }
 });
