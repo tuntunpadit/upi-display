@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b3d91">
+<meta name="theme-color" content="#e6f0eb">
 <title>UPI Display</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -183,20 +183,22 @@
 <body>
 
 <header class="bar">
-  <div class="brand">UPI Display</div>
-  <button id="connBtn" class="conn">Connect</button>
-  <div class="preferences">
-    <select id="languageSelect" aria-label="Language" data-i18n-label="language">
-      <option value="en" lang="en">English</option>
-      <option value="hi" lang="hi">हिन्दी</option>
-      <option value="mr" lang="mr">मराठी</option>
-    </select>
-    <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to dark mode">
-      <span class="moon" aria-hidden="true">☾</span><span class="sun" aria-hidden="true">☀︎</span>
-    </button>
+  <div class="bar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>UPI Display</div>
+    <div class="status" role="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="statusText">Not connected</span></div>
+    <button id="connBtn" class="conn primary">Connect</button>
+    <div class="preferences">
+      <select id="languageSelect" aria-label="Language" data-i18n-label="language">
+        <option value="en" lang="en">English</option>
+        <option value="hi" lang="hi">हिन्दी</option>
+        <option value="mr" lang="mr">मराठी</option>
+      </select>
+      <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to dark mode">
+        <span class="moon" aria-hidden="true">☾</span><span class="sun" aria-hidden="true">☀︎</span>
+      </button>
+    </div>
   </div>
 </header>
-<div class="status"><span id="dot" class="dot"></span><span id="statusText">Not connected</span></div>
 
 <main>
   <!-- Shown when the browser has no Web Bluetooth (iPhone, Firefox ...) -->
@@ -207,14 +209,24 @@
   </section>
 
   <!-- Shown before the first connection -->
-  <section id="welcome" class="card">
-    <h2 data-i18n="welcomeTitle">Connect to your display</h2>
-    <ol>
-      <li data-i18n-html="pairStep1"><b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.</li>
-      <li data-i18n-html="pairStep2">Tap <b>Connect</b> above and choose <b>UPI-QR-xxxx</b>.</li>
-      <li data-i18n="pairStep3">Type the 6-digit code shown on the display into the phone's pairing popup.</li>
-      <li data-i18n="pairStep4">Next time, just tap Connect. No code is needed.</li>
-    </ol>
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+    <div class="display-panel welcome-panel">
+      <h1 id="welcome-title" data-i18n="welcomeTitle">Connect to your display</h1>
+      <div class="device-art" aria-hidden="true">
+        <div class="device-screen">
+          <div class="scan-mark"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="card pairing-guide">
+      <h2 data-i18n="pairingGuide">Bluetooth pairing</h2>
+      <ol>
+        <li data-i18n-html="pairStep1"><b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.</li>
+        <li data-i18n-html="pairStep2">Tap <b>Connect</b> above and choose <b>UPI-QR-xxxx</b>.</li>
+        <li data-i18n="pairStep3">Type the 6-digit code shown on the display into the phone's pairing popup.</li>
+        <li data-i18n="pairStep4">Next time, just tap Connect. No code is needed.</li>
+      </ol>
+    </div>
   </section>
 
   <section id="app" hidden>
@@ -225,9 +237,12 @@
 
     <!-- ===================== BILLING TAB ===================== -->
     <div id="tab-bill">
-      <div class="card">
-        <div class="now"><span data-i18n="onDisplay">On display now</span><b id="curAmt">-</b></div>
-        <div class="amount" aria-live="polite"><span class="rs">₹</span><span id="amtEntry">0</span></div>
+      <div class="card billing-card">
+        <div class="display-panel bill-preview">
+          <div class="amount" aria-live="polite"><span class="rs">₹</span><span id="amtEntry">0</span></div>
+          <div class="now"><span data-i18n="onDisplay">On display now</span><b id="curAmt">-</b></div>
+        </div>
+        <div class="bill-controls">
         <div class="chips">
           <button class="chip" data-add="10">+10</button>
           <button class="chip" data-add="20">+20</button>
@@ -246,6 +261,7 @@
         <div class="row">
           <button id="clearBtn" class="btn secondary" data-i18n="clearQr">Clear QR</button>
           <button id="sendBtn" class="btn primary" data-i18n="showOnDisplay">Show on display</button>
+        </div>
         </div>
       </div>
     </div>
@@ -349,6 +365,7 @@ const messages = {
     'हे पान <b>Android वर Google Chrome</b> मध्ये (किंवा लॅपटॉपवर Chrome / Edge मध्ये) उघडा. iPhone वरील Safari मध्ये Web Bluetooth उपलब्ध नाही.'
   ],
   welcomeTitle: ['Connect to your display', 'अपने डिस्प्ले से कनेक्ट करें', 'तुमच्या डिस्प्लेशी जोडा'],
+  pairingGuide: ['Bluetooth pairing', 'Bluetooth पेयरिंग', 'Bluetooth पेअरिंग'],
   pairStep1: [
     "<b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.",
     '<b>सिर्फ पहली बार:</b> डिस्प्ले का <b>BOOT</b> बटन 3 सेकंड दबाकर रखें। स्क्रीन पर <b>PAIRING MODE</b> दिखेगा।',
@@ -515,6 +532,7 @@ function setLanguage(language) {
 function renderTheme() {
   const active = theme || (systemTheme.matches ? 'dark' : 'light');
   document.documentElement.dataset.theme = active;
+  document.querySelector('meta[name="theme-color"]').content = active === 'dark' ? '#14221e' : '#e6f0eb';
   const label = t(active === 'dark' ? 'lightMode' : 'darkMode');
   $('themeToggle').setAttribute('aria-label', label);
   $('themeToggle').title = label;
