@@ -7,9 +7,24 @@
 <title>UPI Display</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  function readPreference(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  function savePreference(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* Storage may be blocked. */ }
+  }
+
+  const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+  const savedTheme = readPreference('upi-display-theme');
+  let theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : null;
+  document.documentElement.dataset.theme = theme || (systemTheme.matches ? 'dark' : 'light');
+</script>
 <style>
   /* ====================== THEME ====================== */
   :root {
+    color-scheme: light;
     --brand: #0b3d91;
     --brand-ink: #ffffff;
     --bg: #f3f5f9;
@@ -21,18 +36,19 @@
     --ok: #0f9d58;
     --warn: #e08a00;
     --err: #d93025;
+    --danger-ink: #b6241b;
     --amount: #0b3d91;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f141c;
-      --card: #18202b;
-      --ink: #e8edf5;
-      --muted: #9aa6b8;
-      --line: #2a3442;
-      --key: #222c39;
-      --amount: #ffd600;
-    }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f141c;
+    --card: #18202b;
+    --ink: #e8edf5;
+    --muted: #9aa6b8;
+    --line: #2a3442;
+    --key: #222c39;
+    --danger-ink: #ff9992;
+    --amount: #ffd600;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; }
@@ -42,22 +58,41 @@
     font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     padding-bottom: env(safe-area-inset-bottom);
   }
-  button, input { font: inherit; color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
   [hidden] { display: none !important; }
 
   /* ====================== HEADER ====================== */
   .bar {
     position: sticky; top: 0; z-index: 5;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
     background: var(--brand); color: var(--brand-ink);
   }
-  .brand { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
-  .conn {
+  .brand { flex: 1; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .preferences { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .bar button, .bar select {
+    min-height: 44px; padding: 6px 10px; border-radius: 9px; cursor: pointer;
+    font-weight: 600; font-size: 14px;
     border: 1.5px solid rgba(255,255,255,.7); background: transparent; color: #fff;
-    border-radius: 999px; padding: 7px 16px; font-weight: 600;
   }
+  .bar select option { background: var(--card); color: var(--ink); }
+  .bar :is(button, select):hover:not(:disabled) { background-color: #ffffff22; }
+  .bar :is(button, select):active:not(:disabled) { background-color: #ffffff38; }
+  .bar :is(button, select):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .bar button:disabled { cursor: default; opacity: .65; }
+  .bar .conn { border-radius: 999px; }
   .conn.on { background: #fff; color: var(--brand); border-color: #fff; }
+  .bar .conn.on:hover:not(:disabled) { background-color: #e8edf5; }
+  .bar .conn.on:active:not(:disabled) { background-color: #dbe5f5; }
+  .bar .theme-toggle { width: 44px; padding: 0; font-size: 24px; line-height: 1; }
+  .theme-toggle .sun, [data-theme="dark"] .theme-toggle .moon { display: none; }
+  [data-theme="dark"] .theme-toggle .sun { display: inline; }
+  @media (max-width: 360px) {
+    .bar { column-gap: 6px; padding-inline: 8px; }
+    .bar .brand { font-size: 16px; }
+    .preferences { gap: 6px; }
+    .bar :is(.conn, select) { padding-inline: 6px; }
+  }
   .status {
     display: flex; align-items: center; gap: 8px;
     padding: 8px 16px; font-size: 14px; color: var(--muted);
@@ -115,7 +150,7 @@
   }
   .btn.primary { background: var(--brand); color: #fff; }
   .btn.secondary { background: var(--key); }
-  .btn.danger { background: transparent; color: var(--err); border: 1.5px solid var(--err); }
+  .btn.danger { background: transparent; color: var(--danger-ink); border: 1.5px solid currentColor; }
   .btn:disabled { opacity: .45; }
 
   /* ====================== FORMS ====================== */
@@ -124,7 +159,7 @@
     width: 100%; padding: 12px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--bg); color: var(--ink);
   }
-  input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+  input:focus { outline: 2px solid var(--amount); outline-offset: 1px; }
   .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
   /* ====================== LOG / TOAST ====================== */
@@ -141,8 +176,8 @@
     transition: transform .25s ease; z-index: 10; text-align: center;
   }
   #toast.show { transform: translateX(-50%) translateY(0); }
-  #toast.ok { background: var(--ok); }
-  #toast.err { background: var(--err); }
+  #toast.ok { background: #08713e; }
+  #toast.err { background: #b6241b; }
 </style>
 </head>
 <body>
@@ -150,38 +185,48 @@
 <header class="bar">
   <div class="brand">UPI Display</div>
   <button id="connBtn" class="conn">Connect</button>
+  <div class="preferences">
+    <select id="languageSelect" aria-label="Language" data-i18n-label="language">
+      <option value="en" lang="en">English</option>
+      <option value="hi" lang="hi">हिन्दी</option>
+      <option value="mr" lang="mr">मराठी</option>
+    </select>
+    <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to dark mode">
+      <span class="moon" aria-hidden="true">☾</span><span class="sun" aria-hidden="true">☀︎</span>
+    </button>
+  </div>
 </header>
 <div class="status"><span id="dot" class="dot"></span><span id="statusText">Not connected</span></div>
 
 <main>
   <!-- Shown when the browser has no Web Bluetooth (iPhone, Firefox ...) -->
   <section id="unsupported" class="card" hidden>
-    <h2>This browser can't use Bluetooth</h2>
-    <p class="muted">Open this page in <b>Google Chrome on Android</b> (or Chrome / Edge on a laptop).
+    <h2 data-i18n="unsupportedTitle">This browser can't use Bluetooth</h2>
+    <p class="muted" data-i18n-html="unsupportedHelp">Open this page in <b>Google Chrome on Android</b> (or Chrome / Edge on a laptop).
       iPhone Safari does not support Web Bluetooth.</p>
   </section>
 
   <!-- Shown before the first connection -->
   <section id="welcome" class="card">
-    <h2>Connect to your display</h2>
+    <h2 data-i18n="welcomeTitle">Connect to your display</h2>
     <ol>
-      <li><b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.</li>
-      <li>Tap <b>Connect</b> above and choose <b>UPI-QR-xxxx</b>.</li>
-      <li>Type the 6-digit code shown on the display into the phone's pairing popup.</li>
-      <li>Next time, just tap Connect. No code is needed.</li>
+      <li data-i18n-html="pairStep1"><b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.</li>
+      <li data-i18n-html="pairStep2">Tap <b>Connect</b> above and choose <b>UPI-QR-xxxx</b>.</li>
+      <li data-i18n="pairStep3">Type the 6-digit code shown on the display into the phone's pairing popup.</li>
+      <li data-i18n="pairStep4">Next time, just tap Connect. No code is needed.</li>
     </ol>
   </section>
 
   <section id="app" hidden>
     <nav class="tabs">
-      <button data-tab="bill" class="active">Billing</button>
-      <button data-tab="settings">Settings</button>
+      <button data-tab="bill" class="active" data-i18n="billing">Billing</button>
+      <button data-tab="settings" data-i18n="settings">Settings</button>
     </nav>
 
     <!-- ===================== BILLING TAB ===================== -->
     <div id="tab-bill">
       <div class="card">
-        <div class="now"><span>On display now</span><b id="curAmt">-</b></div>
+        <div class="now"><span data-i18n="onDisplay">On display now</span><b id="curAmt">-</b></div>
         <div class="amount" aria-live="polite"><span class="rs">₹</span><span id="amtEntry">0</span></div>
         <div class="chips">
           <button class="chip" data-add="10">+10</button>
@@ -194,13 +239,13 @@
           <button>1</button><button>2</button><button>3</button>
           <button>4</button><button>5</button><button>6</button>
           <button>7</button><button>8</button><button>9</button>
-          <button>.</button><button>0</button><button data-key="back" aria-label="Delete">⌫</button>
+          <button>.</button><button>0</button><button data-key="back" aria-label="Delete" data-i18n-label="delete">⌫</button>
         </div>
-        <label for="noteInput">Note for customer (optional)</label>
-        <input id="noteInput" type="text" maxlength="25" placeholder="e.g. Bill 101" autocomplete="off">
+        <label for="noteInput" data-i18n="note">Note for customer (optional)</label>
+        <input id="noteInput" type="text" maxlength="25" placeholder="e.g. Bill 101" data-i18n-placeholder="noteExample" autocomplete="off">
         <div class="row">
-          <button id="clearBtn" class="btn secondary">Clear QR</button>
-          <button id="sendBtn" class="btn primary">Show on display</button>
+          <button id="clearBtn" class="btn secondary" data-i18n="clearQr">Clear QR</button>
+          <button id="sendBtn" class="btn primary" data-i18n="showOnDisplay">Show on display</button>
         </div>
       </div>
     </div>
@@ -209,67 +254,67 @@
     <div id="tab-settings" hidden>
       <!-- First time: create admin PIN -->
       <div id="pinCreate" class="card" hidden>
-        <h2>Create admin PIN</h2>
-        <p class="muted">This PIN protects your UPI ID. Only you should know it. It is saved inside the display, never on this phone.</p>
-        <label for="newPin1">New PIN (4–8 digits)</label>
+        <h2 data-i18n="createAdminPin">Create admin PIN</h2>
+        <p class="muted" data-i18n="pinHelp">This PIN protects your UPI ID. Only you should know it. It is saved inside the display, never on this phone.</p>
+        <label for="newPin1" data-i18n="newPinDigits">New PIN (4–8 digits)</label>
         <input id="newPin1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password">
-        <label for="newPin2">Confirm PIN</label>
+        <label for="newPin2" data-i18n="confirmPin">Confirm PIN</label>
         <input id="newPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password">
-        <div class="row"><button id="createPinBtn" class="btn primary">Create PIN</button></div>
+        <div class="row"><button id="createPinBtn" class="btn primary" data-i18n="createPin">Create PIN</button></div>
       </div>
 
       <!-- Locked: ask for PIN -->
       <div id="pinLogin" class="card" hidden>
-        <h2>Settings are locked</h2>
-        <p class="muted">Enter your admin PIN to change the UPI ID, names and texts.</p>
-        <label for="loginPin">Admin PIN</label>
+        <h2 data-i18n="settingsAreLocked">Settings are locked</h2>
+        <p class="muted" data-i18n="settingsUnlockHelp">Enter your admin PIN to change the UPI ID, names and texts.</p>
+        <label for="loginPin" data-i18n="adminPin">Admin PIN</label>
         <input id="loginPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password">
-        <div class="row"><button id="loginBtn" class="btn primary">Unlock</button></div>
+        <div class="row"><button id="loginBtn" class="btn primary" data-i18n="unlock">Unlock</button></div>
       </div>
 
       <!-- Unlocked: owner settings -->
       <div id="adminPanel" hidden>
         <div class="card">
-          <h2>Payment details</h2>
-          <label for="f_UPI">UPI ID</label>
+          <h2 data-i18n="paymentDetails">Payment details</h2>
+          <label for="f_UPI" data-i18n="upiId">UPI ID</label>
           <input id="f_UPI" type="text" maxlength="50" placeholder="shopname@ybl" autocapitalize="off" autocomplete="off">
-          <div class="hint">Use a merchant / business UPI ID for amount QR codes.</div>
-          <label for="f_NAME">Payee name (inside QR)</label>
+          <div class="hint" data-i18n="merchantHelp">Use a merchant / business UPI ID for amount QR codes.</div>
+          <label for="f_NAME" data-i18n="payeeName">Payee name (inside QR)</label>
           <input id="f_NAME" type="text" maxlength="40" autocomplete="off">
         </div>
         <div class="card">
-          <h2>Screen text</h2>
-          <label for="f_TOP1">Top line 1</label>
+          <h2 data-i18n="screenText">Screen text</h2>
+          <label for="f_TOP1" data-i18n="topLine1">Top line 1</label>
           <input id="f_TOP1" type="text" maxlength="20" autocomplete="off">
-          <label for="f_TOP2">Top line 2 (optional)</label>
+          <label for="f_TOP2" data-i18n="topLine2">Top line 2 (optional)</label>
           <input id="f_TOP2" type="text" maxlength="20" autocomplete="off">
-          <label for="f_BOT">Bottom number (shown when no amount)</label>
+          <label for="f_BOT" data-i18n="bottomNumber">Bottom number (shown when no amount)</label>
           <input id="f_BOT" type="tel" maxlength="20" autocomplete="off">
-          <label for="f_TIMEOUT">Clear amount after (minutes, 0 = never)</label>
+          <label for="f_TIMEOUT" data-i18n="clearAfter">Clear amount after (minutes, 0 = never)</label>
           <input id="f_TIMEOUT" type="number" min="0" max="60" inputmode="numeric">
-          <div class="row"><button id="saveBtn" class="btn primary">Save changes</button></div>
+          <div class="row"><button id="saveBtn" class="btn primary" data-i18n="saveChanges">Save changes</button></div>
         </div>
         <div class="card">
-          <h2>Change admin PIN</h2>
-          <label for="chPin1">New PIN</label>
+          <h2 data-i18n="changeAdminPin">Change admin PIN</h2>
+          <label for="chPin1" data-i18n="newPin">New PIN</label>
           <input id="chPin1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password">
-          <label for="chPin2">Confirm new PIN</label>
+          <label for="chPin2" data-i18n="confirmNewPin">Confirm new PIN</label>
           <input id="chPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password">
-          <div class="row"><button id="changePinBtn" class="btn secondary">Change PIN</button></div>
+          <div class="row"><button id="changePinBtn" class="btn secondary" data-i18n="changePin">Change PIN</button></div>
         </div>
         <div class="card">
-          <h2>Security</h2>
-          <div class="row"><button id="logoutBtn" class="btn secondary">Lock settings</button></div>
-          <div class="row"><button id="unpairBtn" class="btn danger">Remove all paired phones</button></div>
-          <p class="hint">After removing, every phone must pair again using the BOOT button.</p>
+          <h2 data-i18n="security">Security</h2>
+          <div class="row"><button id="logoutBtn" class="btn secondary" data-i18n="lockSettings">Lock settings</button></div>
+          <div class="row"><button id="unpairBtn" class="btn danger" data-i18n="unpair">Remove all paired phones</button></div>
+          <p class="hint" data-i18n="unpairHelp">After removing, every phone must pair again using the BOOT button.</p>
         </div>
       </div>
 
-      <p class="muted" style="text-align:center">Device <span id="devName">-</span> · Firmware <span id="fwVer">-</span></p>
+      <p class="muted" style="text-align:center"><span data-i18n="device">Device</span> <span id="devName">-</span> · <span data-i18n="firmware">Firmware</span> <span id="fwVer">-</span></p>
     </div>
 
     <div class="card">
-      <details class="log"><summary>Device log</summary><pre id="log"></pre></details>
+      <details class="log"><summary data-i18n="deviceLog">Device log</summary><pre id="log"></pre></details>
     </div>
   </section>
 </main>
@@ -290,6 +335,141 @@ const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+const languages = ['en', 'hi', 'mr'];
+const messages = {
+  language: ['Language', 'भाषा', 'भाषा'],
+  darkMode: ['Switch to dark mode', 'डार्क मोड चालू करें', 'डार्क मोड सुरू करा'],
+  lightMode: ['Switch to light mode', 'लाइट मोड चालू करें', 'लाइट मोड सुरू करा'],
+  connect: ['Connect', 'कनेक्ट करें', 'जोडा'],
+  disconnect: ['Disconnect', 'कनेक्शन तोड़ें', 'जोडणी तोडा'],
+  unsupportedTitle: ["This browser can't use Bluetooth", 'इस ब्राउज़र में Bluetooth की सुविधा नहीं है', 'या ब्राउझरमध्ये Bluetooth वापरता येत नाही'],
+  unsupportedHelp: [
+    'Open this page in <b>Google Chrome on Android</b> (or Chrome / Edge on a laptop). iPhone Safari does not support Web Bluetooth.',
+    'यह पेज <b>Android पर Google Chrome</b> (या लैपटॉप पर Chrome / Edge) में खोलें। iPhone पर Safari में Web Bluetooth की सुविधा नहीं है।',
+    'हे पान <b>Android वर Google Chrome</b> मध्ये (किंवा लॅपटॉपवर Chrome / Edge मध्ये) उघडा. iPhone वरील Safari मध्ये Web Bluetooth उपलब्ध नाही.'
+  ],
+  welcomeTitle: ['Connect to your display', 'अपने डिस्प्ले से कनेक्ट करें', 'तुमच्या डिस्प्लेशी जोडा'],
+  pairStep1: [
+    "<b>First time only:</b> hold the display's <b>BOOT</b> button for 3 seconds. It shows <b>PAIRING MODE</b>.",
+    '<b>सिर्फ पहली बार:</b> डिस्प्ले का <b>BOOT</b> बटन 3 सेकंड दबाकर रखें। स्क्रीन पर <b>PAIRING MODE</b> दिखेगा।',
+    '<b>फक्त पहिल्यांदा:</b> डिस्प्लेचे <b>BOOT</b> बटण 3 सेकंद दाबून ठेवा. स्क्रीनवर <b>PAIRING MODE</b> दिसेल.'
+  ],
+  pairStep2: [
+    'Tap <b>Connect</b> above and choose <b>UPI-QR-xxxx</b>.',
+    'ऊपर <b>कनेक्ट करें</b> पर टैप करें और <b>UPI-QR-xxxx</b> चुनें।',
+    'वरच्या <b>जोडा</b> बटणावर टॅप करा आणि <b>UPI-QR-xxxx</b> निवडा.'
+  ],
+  pairStep3: [
+    "Type the 6-digit code shown on the display into the phone's pairing popup.",
+    'डिस्प्ले पर दिख रहा 6 अंकों का कोड फ़ोन की पेयरिंग विंडो में डालें।',
+    'डिस्प्लेवर दिसणारा 6 अंकी कोड फोनच्या पेअरिंग विंडोमध्ये टाका.'
+  ],
+  pairStep4: ['Next time, just tap Connect. No code is needed.', 'अगली बार सिर्फ़ कनेक्ट करें पर टैप करें। कोड की ज़रूरत नहीं है।', 'पुढच्या वेळी फक्त जोडा बटणावर टॅप करा. कोडची गरज नाही.'],
+  billing: ['Billing', 'बिलिंग', 'बिलिंग'],
+  settings: ['Settings', 'सेटिंग्स', 'सेटिंग्ज'],
+  onDisplay: ['On display now', 'डिस्प्ले पर अभी', 'सध्या डिस्प्लेवर'],
+  noAmount: ['No amount', 'कोई राशि नहीं', 'रक्कम नाही'],
+  delete: ['Delete', 'अंतिम अंक हटाएँ', 'शेवटचा अंक काढा'],
+  note: ['Note for customer (optional)', 'ग्राहक के लिए नोट (वैकल्पिक)', 'ग्राहकासाठी नोंद (ऐच्छिक)'],
+  noteExample: ['e.g. Bill 101', 'जैसे: Bill 101', 'उदा. Bill 101'],
+  clearQr: ['Clear QR', 'QR हटाएँ', 'QR हटवा'],
+  showOnDisplay: ['Show on display', 'डिस्प्ले पर दिखाएँ', 'डिस्प्लेवर दाखवा'],
+  createAdminPin: ['Create admin PIN', 'एडमिन PIN बनाएँ', 'अॅडमिन PIN तयार करा'],
+  pinHelp: [
+    'This PIN protects your UPI ID. Only you should know it. It is saved inside the display, never on this phone.',
+    'यह PIN आपकी UPI आईडी की सुरक्षा करता है। इसे सिर्फ़ आप जानें। यह फ़ोन में नहीं, डिस्प्ले में सेव होता है।',
+    'हा PIN तुमच्या UPI आयडीचे संरक्षण करतो. तो फक्त तुम्हालाच माहीत असावा. तो फोनमध्ये नाही, डिस्प्लेमध्ये जतन होतो.'
+  ],
+  newPinDigits: ['New PIN (4–8 digits)', 'नया PIN (4 से 8 अंक)', 'नवीन PIN (4 ते 8 अंक)'],
+  confirmPin: ['Confirm PIN', 'PIN फिर से डालें', 'PIN पुन्हा टाका'],
+  createPin: ['Create PIN', 'PIN बनाएँ', 'PIN तयार करा'],
+  settingsAreLocked: ['Settings are locked', 'सेटिंग्स लॉक हैं', 'सेटिंग्ज लॉक आहेत'],
+  settingsUnlockHelp: ['Enter your admin PIN to change the UPI ID, names and texts.', 'UPI आईडी, नाम और टेक्स्ट बदलने के लिए एडमिन PIN डालें।', 'UPI आयडी, नावे आणि मजकूर बदलण्यासाठी अॅडमिन PIN टाका.'],
+  adminPin: ['Admin PIN', 'एडमिन PIN', 'अॅडमिन PIN'],
+  unlock: ['Unlock', 'अनलॉक करें', 'अनलॉक करा'],
+  paymentDetails: ['Payment details', 'भुगतान की जानकारी', 'पेमेंटची माहिती'],
+  upiId: ['UPI ID', 'UPI आईडी', 'UPI आयडी'],
+  merchantHelp: ['Use a merchant / business UPI ID for amount QR codes.', 'तय राशि वाले QR कोड के लिए व्यापारी UPI आईडी इस्तेमाल करें।', 'ठरावीक रकमेच्या QR कोडसाठी व्यावसायिक UPI आयडी वापरा.'],
+  payeeName: ['Payee name (inside QR)', 'भुगतान पाने वाले का नाम (QR में)', 'पैसे घेणाऱ्याचे नाव (QR मध्ये)'],
+  screenText: ['Screen text', 'स्क्रीन का टेक्स्ट', 'स्क्रीनवरील मजकूर'],
+  topLine1: ['Top line 1', 'ऊपर की पहली लाइन', 'वरची पहिली ओळ'],
+  topLine2: ['Top line 2 (optional)', 'ऊपर की दूसरी लाइन (वैकल्पिक)', 'वरची दुसरी ओळ (ऐच्छिक)'],
+  bottomNumber: ['Bottom number (shown when no amount)', 'नीचे का नंबर (राशि न होने पर दिखेगा)', 'खालचा क्रमांक (रक्कम नसताना दिसतो)'],
+  clearAfter: ['Clear amount after (minutes, 0 = never)', 'राशि इतने मिनट बाद हटाएँ (0 = कभी नहीं)', 'इतक्या मिनिटांनंतर रक्कम हटवा (0 = कधीच नाही)'],
+  saveChanges: ['Save changes', 'बदलाव सेव करें', 'बदल जतन करा'],
+  changeAdminPin: ['Change admin PIN', 'एडमिन PIN बदलें', 'अॅडमिन PIN बदला'],
+  newPin: ['New PIN', 'नया PIN', 'नवीन PIN'],
+  confirmNewPin: ['Confirm new PIN', 'नया PIN फिर से डालें', 'नवीन PIN पुन्हा टाका'],
+  changePin: ['Change PIN', 'PIN बदलें', 'PIN बदला'],
+  security: ['Security', 'सुरक्षा', 'सुरक्षा'],
+  lockSettings: ['Lock settings', 'सेटिंग्स लॉक करें', 'सेटिंग्ज लॉक करा'],
+  unpair: ['Remove all paired phones', 'सभी पेयर किए गए फ़ोन हटाएँ', 'पेअर केलेले सर्व फोन काढा'],
+  unpairHelp: ['After removing, every phone must pair again using the BOOT button.', 'हटाने के बाद, हर फ़ोन को BOOT बटन से फिर से पेयर करना होगा।', 'काढल्यानंतर प्रत्येक फोन BOOT बटण वापरून पुन्हा पेअर करावा लागेल.'],
+  device: ['Device', 'डिवाइस', 'डिव्हाइस'],
+  firmware: ['Firmware', 'फ़र्मवेयर', 'फर्मवेअर'],
+  deviceLog: ['Device log', 'डिवाइस लॉग', 'डिव्हाइस लॉग'],
+  notConnected: ['Not connected', 'कनेक्ट नहीं है', 'जोडलेले नाही'],
+  bluetoothUnsupported: ['Bluetooth not supported in this browser', 'इस ब्राउज़र में Bluetooth उपलब्ध नहीं है', 'या ब्राउझरमध्ये Bluetooth उपलब्ध नाही'],
+  chooseDisplay: ['Choose your display…', 'अपना डिस्प्ले चुनें…', 'तुमचा डिस्प्ले निवडा…'],
+  connecting: ['Connecting to {value}…', '{value} से कनेक्ट हो रहा है…', '{value} शी जोडत आहे…'],
+  securingLink: [
+    'Securing link… (new phone: enter the code shown on the display)',
+    'कनेक्शन सुरक्षित किया जा रहा है… (नए फ़ोन पर डिस्प्ले का कोड डालें)',
+    'जोडणी सुरक्षित करत आहे… (नवीन फोनवर डिस्प्लेवरील कोड टाका)'
+  ],
+  connected: ['Connected to {value}', '{value} से कनेक्ट है', '{value} शी जोडले आहे'],
+  disconnected: ['Disconnected', 'कनेक्शन टूट गया', 'जोडणी तुटली'],
+  couldNotConnect: ['Could not connect', 'कनेक्ट नहीं हो सका', 'जोडणी करता आली नाही'],
+  connectionFailed: ['Connection failed', 'कनेक्शन नहीं हुआ', 'जोडणी अयशस्वी'],
+  pairingFailed: ['Pairing failed. Hold BOOT 3 s on the display and try again.', 'पेयरिंग नहीं हुई। डिस्प्ले का BOOT बटन 3 सेकंड दबाकर फिर कोशिश करें।', 'पेअरिंग अयशस्वी झाले. डिस्प्लेचे BOOT बटण 3 सेकंद दाबून पुन्हा प्रयत्न करा.'],
+  linkLost: ['Display disconnected. If this is a new phone, hold BOOT 3 s first.', 'डिस्प्ले का कनेक्शन टूट गया। नया फ़ोन हो तो पहले BOOT बटन 3 सेकंड दबाएँ।', 'डिस्प्लेची जोडणी तुटली. नवीन फोन असल्यास आधी BOOT बटण 3 सेकंद दाबा.'],
+  noReply: ['No reply from display', 'डिस्प्ले से जवाब नहीं मिला', 'डिस्प्लेकडून उत्तर आले नाही'],
+  checkPairing: ['Display did not answer. Is this phone paired?', 'डिस्प्ले ने जवाब नहीं दिया। क्या यह फ़ोन पेयर है?', 'डिस्प्लेने उत्तर दिले नाही. हा फोन पेअर केला आहे का?'],
+  maximumAmount: ['Maximum is ₹ {value}', 'अधिकतम राशि ₹ {value} है', 'कमाल रक्कम ₹ {value} आहे'],
+  enterAmount: ['Enter an amount first', 'पहले राशि डालें', 'आधी रक्कम टाका'],
+  amountShown: ['₹ {value} is on the display', 'डिस्प्ले पर ₹ {value} दिख रहा है', 'डिस्प्लेवर ₹ {value} दिसत आहेत'],
+  qrCleared: ['QR cleared. Customer will type the amount.', 'QR हटा दिया गया। ग्राहक राशि डालेगा।', 'QR हटवला. ग्राहक रक्कम टाकेल.'],
+  invalidPin: ['PIN must be 4 to 8 digits', 'PIN में 4 से 8 अंक होने चाहिए', 'PIN 4 ते 8 अंकी असावा'],
+  pinsDoNotMatch: ['PINs do not match', 'दोनों PIN एक जैसे नहीं हैं', 'दोन्ही PIN जुळत नाहीत'],
+  pinCreated: ['PIN created. Settings unlocked.', 'PIN बन गया। सेटिंग्स अनलॉक हैं।', 'PIN तयार झाला. सेटिंग्ज अनलॉक झाल्या.'],
+  settingsUnlocked: ['Settings unlocked', 'सेटिंग्स अनलॉक हो गईं', 'सेटिंग्ज अनलॉक झाल्या'],
+  invalidUpi: ['UPI ID must look like name@bank', 'UPI आईडी का फ़ॉर्मैट name@bank जैसा होना चाहिए', 'UPI आयडी name@bank या स्वरूपात असावा'],
+  invalidName: ['Payee name: 1 to 40 plain characters', 'भुगतान पाने वाले का नाम: 1 से 40 अंग्रेज़ी अक्षर, अंक या सामान्य चिह्न', 'पैसे घेणाऱ्याचे नाव: 1 ते 40 इंग्रजी अक्षरे, अंक किंवा सामान्य चिन्हे'],
+  invalidTop1: ['Top line 1: max 20 characters', 'ऊपर की पहली लाइन: अधिकतम 20 अक्षर', 'वरची पहिली ओळ: कमाल 20 अक्षरे'],
+  invalidTop2: ['Top line 2: max 20 characters', 'ऊपर की दूसरी लाइन: अधिकतम 20 अक्षर', 'वरची दुसरी ओळ: कमाल 20 अक्षरे'],
+  invalidBottom: ['Bottom number: max 20 characters', 'नीचे का नंबर: अधिकतम 20 अक्षर', 'खालचा क्रमांक: कमाल 20 अक्षरे'],
+  invalidTimeout: ['Clear time: 0 to 60 minutes', 'राशि हटाने का समय: 0 से 60 मिनट', 'रक्कम हटवण्याची वेळ: 0 ते 60 मिनिटे'],
+  unchanged: ['Nothing changed', 'कोई बदलाव नहीं हुआ', 'काहीही बदलले नाही'],
+  confirmUpi: [
+    'Change UPI ID to {value}?\nAll payments will go to this ID.',
+    'UPI आईडी बदलकर {value} करें?\nसभी भुगतान इस आईडी पर जाएँगे।',
+    'UPI आयडी बदलून {value} करायचा का?\nसर्व पेमेंट या आयडीवर जातील.'
+  ],
+  saved: ['Saved on the display', 'डिस्प्ले में सेव हो गया', 'डिस्प्लेमध्ये जतन केले'],
+  pinChanged: ['PIN changed', 'PIN बदल गया', 'PIN बदलला'],
+  settingsLocked: ['Settings locked', 'सेटिंग्स लॉक हो गईं', 'सेटिंग्ज लॉक झाल्या'],
+  confirmUnpair: [
+    'Remove ALL paired phones, including this one?\nEvery phone must pair again with the BOOT button.',
+    'इस फ़ोन समेत सभी पेयर किए गए फ़ोन हटाएँ?\nहर फ़ोन को BOOT बटन से फिर पेयर करना होगा।',
+    'या फोनसह पेअर केलेले सर्व फोन काढायचे का?\nप्रत्येक फोन BOOT बटणाने पुन्हा पेअर करावा लागेल.'
+  ],
+  unpairDone: [
+    'Done. Also open Android Bluetooth settings and tap "Forget" on {value}.',
+    'सभी फ़ोन हटा दिए गए। Android की Bluetooth सेटिंग्स में {value} के लिए "Forget" भी चुनें।',
+    'सर्व फोन काढले. Android च्या Bluetooth सेटिंग्जमध्ये {value} साठी "Forget" निवडा.'
+  ],
+  theDisplay: ['the display', 'डिस्प्ले', 'डिस्प्ले'],
+  loginRequired: ['Sign in with your admin PIN first.', 'पहले एडमिन PIN डालकर लॉग इन करें।', 'आधी अॅडमिन PIN वापरून लॉग इन करा.'],
+  pinRequired: ['Create an admin PIN first.', 'पहले एडमिन PIN बनाएँ।', 'आधी अॅडमिन PIN तयार करा.'],
+  pinLocked: ['Try again in {value} seconds.', '{value} सेकंड बाद फिर कोशिश करें।', '{value} सेकंदांनी पुन्हा प्रयत्न करा.'],
+  wrongPinLocked: ['Wrong PIN. Try again in {value} seconds.', 'PIN गलत है। {value} सेकंड बाद फिर कोशिश करें।', 'PIN चुकीचा आहे. {value} सेकंदांनी पुन्हा प्रयत्न करा.'],
+  wrongPin: ['Wrong PIN. Attempts left: {value}.', 'PIN गलत है। बाकी कोशिशें: {value}।', 'PIN चुकीचा आहे. उरलेले प्रयत्न: {value}.'],
+  invalidNote: ['Use up to {value} plain characters for the note.', 'नोट में अधिकतम {value} अंग्रेज़ी अक्षर, अंक या सामान्य चिह्न डालें।', 'नोंदीत कमाल {value} इंग्रजी अक्षरे, अंक किंवा सामान्य चिन्हे वापरा.'],
+};
+
+let languageIndex = 0;
+const t = (key, value = '') => messages[key][languageIndex].replace('{value}', () => value);
+
 // ============================== STATE ==============================
 const ble = {
   device: null, cmdChr: null, stsChr: null,
@@ -303,9 +483,46 @@ let amountEntry = '0';
 const dirty = new Set();         // settings fields the owner is editing
 
 // ============================== UI HELPERS ==============================
-function setStatus(text, kind) {
-  $('statusText').textContent = text;
+let statusKey = 'notConnected';
+let statusValue;
+
+function setStatus(key, kind, value) {
+  statusKey = key;
+  statusValue = value;
+  renderStatus();
   $('dot').className = 'dot' + (kind ? ' ' + kind : '');
+}
+
+function renderStatus() {
+  $('statusText').textContent = t(statusKey, statusValue || t('theDisplay'));
+}
+
+function setLanguage(language) {
+  languageIndex = languages.includes(language) ? languages.indexOf(language) : 0;
+  document.documentElement.lang = languages[languageIndex];
+  $('languageSelect').value = languages[languageIndex];
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  // Only the built-in help strings include markup; device and form values use textContent.
+  document.querySelectorAll('[data-i18n-html]').forEach(el => el.innerHTML = t(el.dataset.i18nHtml));
+  document.querySelectorAll('[data-i18n-label]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nLabel)));
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
+  renderStatus();
+  setConnectionButton($('connBtn').classList.contains('on'));
+  renderCurrentAmount();
+  renderTheme();
+}
+
+function renderTheme() {
+  const active = theme || (systemTheme.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = active;
+  const label = t(active === 'dark' ? 'lightMode' : 'darkMode');
+  $('themeToggle').setAttribute('aria-label', label);
+  $('themeToggle').title = label;
+}
+
+function setConnectionButton(connected) {
+  $('connBtn').textContent = t(connected ? 'disconnect' : 'connect');
+  $('connBtn').classList.toggle('on', connected);
 }
 
 let toastTimer;
@@ -336,11 +553,11 @@ async function connect() {
   ble.userDisconnect = false;
   try {
     if (!ble.device) {
-      setStatus('Choose your display…', 'busy');
+      setStatus('chooseDisplay', 'busy');
       ble.device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC_UUID] }] });
       ble.device.addEventListener('gattserverdisconnected', onDisconnected);
     }
-    setStatus('Connecting to ' + ble.device.name + '…', 'busy');
+    setStatus('connecting', 'busy', ble.device.name);
     const server = await ble.device.gatt.connect();
     const svc = await server.getPrimaryService(SVC_UUID);
     ble.cmdChr = await svc.getCharacteristic(CMD_UUID);
@@ -349,7 +566,7 @@ async function connect() {
 
     // Subscribing needs an encrypted link. On a new phone Android shows the
     // pairing popup now, so keep retrying while the owner types the code.
-    setStatus('Securing link… (new phone: enter the code shown on the display)', 'busy');
+    setStatus('securingLink', 'busy');
     for (let i = 0; ; i++) {
       try { await ble.stsChr.startNotifications(); break; }
       catch (e) {
@@ -367,17 +584,16 @@ async function connect() {
       if (r.ok) break;
       await sleep(1500);
     }
-    if (!r.ok) throw new Error('Display did not answer. Is this phone paired?');
+    if (!r.ok) throw new Error(messages.checkPairing[0]);
 
-    setStatus('Connected to ' + ble.device.name, 'ok');
-    $('connBtn').textContent = 'Disconnect';
-    $('connBtn').classList.add('on');
+    setStatus('connected', 'ok', ble.device.name);
+    setConnectionButton(true);
     $('welcome').hidden = true;
     $('app').hidden = false;
   } catch (e) {
-    if (e.name === 'NotFoundError') { setStatus('Not connected', ''); return; }   // chooser cancelled
+    if (e.name === 'NotFoundError') { setStatus('notConnected', ''); return; }   // chooser cancelled
     console.error(e);
-    setStatus('Could not connect', 'err');
+    setStatus('couldNotConnect', 'err');
     toast(friendlyError(e), 'err');
     log('! ' + e.message);
     if (ble.device && ble.device.gatt.connected) { ble.userDisconnect = true; ble.device.gatt.disconnect(); }
@@ -389,9 +605,40 @@ async function connect() {
 
 function friendlyError(e) {
   const m = (e && e.message) || '';
-  if (/auth|encrypt|pair/i.test(m)) return 'Pairing failed. Hold BOOT 3 s on the display and try again.';
-  if (/GATT Server is disconnected|disconnected/i.test(m)) return 'Display disconnected. If this is a new phone, hold BOOT 3 s first.';
-  return m || 'Connection failed';
+  if (m === messages.checkPairing[0]) return t('checkPairing');
+  if (/auth|encrypt|pair/i.test(m)) return t('pairingFailed');
+  if (/disconnected/i.test(m)) return t('linkLost');
+  return m || t('connectionFailed');
+}
+
+const replyMessages = {
+  'Not connected': 'notConnected',
+  'Disconnected': 'disconnected',
+  'No reply from display': 'noReply',
+  'LOGIN REQUIRED': 'loginRequired',
+  'SET PIN FIRST (SETPIN=xxxx)': 'pinRequired',
+  'PIN: 4 to 8 digits': 'invalidPin',
+  'UPI: format name@bank': 'invalidUpi',
+  'TIMEOUT: 0 to 60 min': 'invalidTimeout',
+  'NAME: max 40 chars': 'invalidName',
+  'TOP1: max 20 chars': 'invalidTop1',
+  'TOP2: max 20 chars': 'invalidTop2',
+  'BOT: max 20 chars': 'invalidBottom',
+};
+
+function replyMessage(message) {
+  if (Object.prototype.hasOwnProperty.call(replyMessages, message)) return t(replyMessages[message]);
+  const patterns = [
+    [/^LOCKED (\d+)s$/, 'pinLocked'],
+    [/^WRONG PIN - LOCKED (\d+)s$/, 'wrongPinLocked'],
+    [/^WRONG PIN \((\d+) tries left\)$/, 'wrongPin'],
+    [/^NOTE: max (\d+) chars$/, 'invalidNote'],
+  ];
+  for (const [pattern, key] of patterns) {
+    const match = message.match(pattern);
+    if (match) return t(key, match[1]);
+  }
+  return message;
 }
 
 function disconnect() {
@@ -403,9 +650,8 @@ function onDisconnected() {
   ble.connected = false;
   ble.rxBuf = '';
   while (ble.pending.length) settle(ble.pending[0], { ok: false, msg: 'Disconnected' });
-  $('connBtn').textContent = 'Connect';
-  $('connBtn').classList.remove('on');
-  setStatus('Disconnected', 'err');
+  setConnectionButton(false);
+  setStatus('disconnected', 'err');
   log('! disconnected');
   // Reconnect automatically if the link dropped by itself (out of range, screen off ...)
   if (!ble.userDisconnect && ble.retries < 3) {
@@ -474,13 +720,18 @@ function applyValue(kv) {
   const val = kv.slice(i + 1);
   info[key] = val;
 
-  if (key === 'AMT') $('curAmt').textContent = Number(val) > 0 ? '₹ ' + inr(val) : 'No amount';
+  if (key === 'AMT') renderCurrentAmount();
   if (key === 'DEV') $('devName').textContent = val;
   if (key === 'FW')  $('fwVer').textContent = val;
   if (key === 'PIN' || key === 'ADMIN') renderSettingsView();
 
   const field = $('f_' + key);
   if (field && !dirty.has(key)) field.value = val;
+}
+
+function renderCurrentAmount() {
+  if (info.AMT === undefined) return;
+  $('curAmt').textContent = Number(info.AMT) > 0 ? '₹ ' + inr(info.AMT) : t('noAmount');
 }
 
 function renderSettingsView() {
@@ -504,39 +755,39 @@ function pressKey(k) {
     if (frac === undefined && whole.length >= 6) return;     // max 6 digits
     s = s === '0' ? k : s + k;
   }
-  if (Number(s) > MAX_AMOUNT) { toast('Maximum is ₹ ' + inr(MAX_AMOUNT), 'err'); return; }
+  if (Number(s) > MAX_AMOUNT) { toast(t('maximumAmount', inr(MAX_AMOUNT)), 'err'); return; }
   amountEntry = s;
   renderEntry();
 }
 
 function addAmount(n) {
   const v = Math.round((Number(amountEntry) + n) * 100) / 100;
-  if (v > MAX_AMOUNT) { toast('Maximum is ₹ ' + inr(MAX_AMOUNT), 'err'); return; }
+  if (v > MAX_AMOUNT) { toast(t('maximumAmount', inr(MAX_AMOUNT)), 'err'); return; }
   amountEntry = String(v);
   renderEntry();
 }
 
 async function sendAmount() {
   const v = Number(amountEntry);
-  if (!(v > 0)) { toast('Enter an amount first', 'err'); return; }
+  if (!(v > 0)) { toast(t('enterAmount'), 'err'); return; }
   const btn = $('sendBtn');
   btn.disabled = true;
   try {
     const noteRes = await sendCmd('NOTE=' + oneLine($('noteInput').value).slice(0, 25));
-    if (!noteRes.ok) { toast(noteRes.msg, 'err'); return; }
+    if (!noteRes.ok) { toast(replyMessage(noteRes.msg), 'err'); return; }
     const r = await sendCmd('AMT=' + v.toFixed(2));
     if (r.ok) {
-      toast('₹ ' + inr(v) + ' is on the display', 'ok');
+      toast(t('amountShown', inr(v)), 'ok');
       amountEntry = '0';
       $('noteInput').value = '';
       renderEntry();
-    } else toast(r.msg, 'err');
+    } else toast(replyMessage(r.msg), 'err');
   } finally { btn.disabled = false; }
 }
 
 async function clearAmount() {
   const r = await sendCmd('CLR');
-  toast(r.ok ? 'QR cleared. Customer will type the amount.' : r.msg, r.ok ? 'ok' : 'err');
+  toast(r.ok ? t('qrCleared') : replyMessage(r.msg), r.ok ? 'ok' : 'err');
 }
 
 // ============================== SETTINGS ==============================
@@ -545,82 +796,94 @@ const isText = (s, max) => s.length <= max && /^[\x20-\x7E]*$/.test(s);
 
 async function createPin() {
   const a = $('newPin1').value, b = $('newPin2').value;
-  if (!isPin(a)) return toast('PIN must be 4 to 8 digits', 'err');
-  if (a !== b) return toast('PINs do not match', 'err');
+  if (!isPin(a)) return toast(t('invalidPin'), 'err');
+  if (a !== b) return toast(t('pinsDoNotMatch'), 'err');
   const r = await sendCmd('SETPIN=' + a);
   $('newPin1').value = $('newPin2').value = '';
-  toast(r.ok ? 'PIN created. Settings unlocked.' : r.msg, r.ok ? 'ok' : 'err');
+  toast(r.ok ? t('pinCreated') : replyMessage(r.msg), r.ok ? 'ok' : 'err');
 }
 
 async function login() {
   const p = $('loginPin').value;
-  if (!isPin(p)) return toast('PIN must be 4 to 8 digits', 'err');
+  if (!isPin(p)) return toast(t('invalidPin'), 'err');
   const r = await sendCmd('LOGIN=' + p);
   $('loginPin').value = '';
-  if (r.ok) { dirty.clear(); await sendCmd('GET'); toast('Settings unlocked', 'ok'); }
-  else toast(r.msg, 'err');
+  if (r.ok) { dirty.clear(); await sendCmd('GET'); toast(t('settingsUnlocked'), 'ok'); }
+  else toast(replyMessage(r.msg), 'err');
 }
 
 async function saveSettings() {
   const fields = [
-    ['UPI', v => /^[A-Za-z0-9._-]{2,}@[A-Za-z0-9]{2,}$/.test(v) && v.length <= 50, 'UPI ID must look like name@bank'],
-    ['NAME', v => v.length > 0 && isText(v, 40), 'Payee name: 1 to 40 plain characters'],
-    ['TOP1', v => isText(v, 20), 'Top line 1: max 20 characters'],
-    ['TOP2', v => isText(v, 20), 'Top line 2: max 20 characters'],
-    ['BOT',  v => isText(v, 20), 'Bottom number: max 20 characters'],
-    ['TIMEOUT', v => /^\d+$/.test(v) && Number(v) <= 60, 'Clear time: 0 to 60 minutes'],
+    ['UPI', v => /^[A-Za-z0-9._-]{2,}@[A-Za-z0-9]{2,}$/.test(v) && v.length <= 50, 'invalidUpi'],
+    ['NAME', v => v.length > 0 && isText(v, 40), 'invalidName'],
+    ['TOP1', v => isText(v, 20), 'invalidTop1'],
+    ['TOP2', v => isText(v, 20), 'invalidTop2'],
+    ['BOT',  v => isText(v, 20), 'invalidBottom'],
+    ['TIMEOUT', v => /^\d+$/.test(v) && Number(v) <= 60, 'invalidTimeout'],
   ];
   // Check everything first, then send only what changed
   const changes = [];
   for (const [key, ok, err] of fields) {
     const v = oneLine($('f_' + key).value);
-    if (!ok(v)) return toast(err, 'err');
+    if (!ok(v)) return toast(t(err), 'err');
     if (v !== (info[key] || '')) changes.push([key, v]);
   }
-  if (!changes.length) return toast('Nothing changed');
+  if (!changes.length) return toast(t('unchanged'));
   if (changes.some(c => c[0] === 'UPI') &&
-      !confirm('Change UPI ID to ' + $('f_UPI').value.trim() + '?\nAll payments will go to this ID.')) return;
+      !confirm(t('confirmUpi', $('f_UPI').value.trim()))) return;
 
   $('saveBtn').disabled = true;
   try {
     for (const [key, v] of changes) {
       const r = await sendCmd(key + '=' + v);
-      if (!r.ok) return toast(r.msg, 'err');
+      if (!r.ok) return toast(replyMessage(r.msg), 'err');
       dirty.delete(key);
     }
-    toast('Saved on the display', 'ok');
+    toast(t('saved'), 'ok');
   } finally { $('saveBtn').disabled = false; }
 }
 
 async function changePin() {
   const a = $('chPin1').value, b = $('chPin2').value;
-  if (!isPin(a)) return toast('PIN must be 4 to 8 digits', 'err');
-  if (a !== b) return toast('PINs do not match', 'err');
+  if (!isPin(a)) return toast(t('invalidPin'), 'err');
+  if (a !== b) return toast(t('pinsDoNotMatch'), 'err');
   const r = await sendCmd('SETPIN=' + a);
   $('chPin1').value = $('chPin2').value = '';
-  toast(r.ok ? 'PIN changed' : r.msg, r.ok ? 'ok' : 'err');
+  toast(r.ok ? t('pinChanged') : replyMessage(r.msg), r.ok ? 'ok' : 'err');
 }
 
 async function logout() {
   const r = await sendCmd('LOGOUT');
-  toast(r.ok ? 'Settings locked' : r.msg, r.ok ? 'ok' : 'err');
+  toast(r.ok ? t('settingsLocked') : replyMessage(r.msg), r.ok ? 'ok' : 'err');
 }
 
 async function unpairAll() {
-  if (!confirm('Remove ALL paired phones, including this one?\nEvery phone must pair again with the BOOT button.')) return;
+  if (!confirm(t('confirmUnpair'))) return;
   ble.userDisconnect = true;
   const r = await sendCmd('UNPAIR');
-  if (r.ok) alert('Done. Also open Android Bluetooth settings and tap "Forget" on ' + (info.DEV || 'the display') + '.');
-  else toast(r.msg, 'err');
+  if (r.ok) alert(t('unpairDone', info.DEV || t('theDisplay')));
+  else toast(replyMessage(r.msg), 'err');
 }
 
 // ============================== WIRING ==============================
 function init() {
+  setLanguage(readPreference('upi-display-language'));
+  $('languageSelect').onchange = event => {
+    setLanguage(event.target.value);
+    savePreference('upi-display-language', document.documentElement.lang);
+  };
+  $('themeToggle').onclick = () => {
+    theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    savePreference('upi-display-theme', theme);
+    renderTheme();
+  };
+  systemTheme.addEventListener('change', renderTheme);
+
   if (!navigator.bluetooth) {
     $('unsupported').hidden = false;
     $('welcome').hidden = true;
     $('connBtn').disabled = true;
-    setStatus('Bluetooth not supported in this browser', 'err');
+    setStatus('bluetoothUnsupported', 'err');
     return;
   }
 
